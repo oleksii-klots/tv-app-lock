@@ -132,6 +132,17 @@ docker run --rm -v $PWD:/project -v $PWD/.android:/root/.android \
   ./gradlew assembleRelease
 ```
 
+## Contributing
+
+Development-oriented material lives here (English):
+
+- **[AGENTS.md](AGENTS.md)** — build and test commands, code conventions, TV/remote focus rules,
+  localization policy, and the rules for both human contributors and coding agents.
+- **[CONTRIBUTING.md](CONTRIBUTING.md)** — branch/PR workflow, what CI checks, and what gets rejected.
+- **OpenSpec** (`openspec/`) — the documented behaviour contract. If your change alters observable
+  behaviour, add a change proposal under `openspec/changes/<name>/` and validate it with
+  `openspec validate <name> --strict`.
+
 ## Privacy
 
 The app requests no internet permission. The usage-stats permission is used

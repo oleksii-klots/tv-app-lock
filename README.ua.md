@@ -7,6 +7,10 @@
 
 [English README](README.md) · [License: MIT](LICENSE)
 
+> Розробникам: інструкції для контриб'юторів, агентів і робота зі специфікаціями —
+> в [англійській версії README](README.md) (розділ «Contributing»), а також у
+> [AGENTS.md](AGENTS.md) і [CONTRIBUTING.md](CONTRIBUTING.md).
+
 </div>
 
 > ## 👪 Перш за все — для батьків
