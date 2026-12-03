@@ -56,6 +56,7 @@ and the gate appearing.
 |---|---|
 | 🔢 PIN | 4 digits, typed with the remote, auto-saves |
 | 🔒 Settings PIN-gated | opening the app asks for the current PIN before any change (v1.27+) |
+| 🛡️ No PIN brute force | 5 wrong PINs → 30 s cooldown with a visible countdown (v1.29+) |
 | 📱 App picker | pick any app visible on the TV home screen (LAUNCHER + LEANBACK_LAUNCHER) |
 | ⏱️ Grace period | 0 / 5 / 15 / 30 / 60 min / until reboot, cycled from the UI |
 | 🔓 State visible | the main screen always shows whether the lock is armed or open |
