@@ -5,11 +5,15 @@ import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 
 /**
@@ -21,6 +25,8 @@ import android.os.SystemClock
  *  - a raised gate that did not actually appear within 2.5 s (silent BAL deny,
  *    race, crash) is re-armed immediately: a stuck gateUp must never kill the lock
  *  - grace state lives in prefs, so a process restart cannot widen it invisibly
+ *  - an unlock is for the current viewing session: the screensaver starting or
+ *    the screen staying off for IDLE_CLEAR_MS ends it (see [IdleRelock])
  */
 class LockPollService : Service() {
 
@@ -44,6 +50,10 @@ class LockPollService : Service() {
     // true, the tick() stand-down must NOT release the overlay: a spam-press
     // would otherwise land on the freshly-revealed launcher icon.
     private var blackoutHold = false
+    // Idle relock: persisted screen-off episode + one-shot wake re-gate flag.
+    private var idle = IdleRelock.State()
+    private var idleReceiverRegistered = false
+    private var pendingIdleRecheck = false
 
     override fun onCreate() {
         super.onCreate()
@@ -55,6 +65,8 @@ class LockPollService : Service() {
         LockNotification.makeChannel(this)
         startForeground(1, LockNotification.build(this))
         reloadPrefs()
+        registerIdleReceiver()
+        resolvePersistedIdle()
         handler.postDelayed(poller, POLL_MS)
     }
 
@@ -74,6 +86,11 @@ class LockPollService : Service() {
 
     private fun tick() {
         val now = System.currentTimeMillis()
+        // Idle episode: resolved in the poll loop too, so the grace still ends when
+        // ACTION_SCREEN_ON is never delivered or the box was suspended through the
+        // whole episode. Only touched while an episode is pending — no extra binder
+        // traffic in steady state.
+        evaluateIdle()
         val from = if (seeded) now - 15_000 else now - 10 * 60_000L
         val events = usm.queryEvents(from, now)
         var evTop: String? = null
@@ -95,6 +112,19 @@ class LockPollService : Service() {
         if (!seeded) {
             android.util.Log.i("TVLOCK", "seeded top=$t")
             seeded = true
+        }
+
+        // Wake re-gate: after an idle clear the blocked app often resumes without
+        // emitting a new MOVE_TO_FOREGROUND, so presence is the trigger here. The
+        // `now >= unlockUntil` guard keeps a still-valid grace untouched.
+        if (pendingIdleRecheck && t in blocked && !gateUp) {
+            unlockUntil = Prefs(this).unlockUntil()
+            if (now >= unlockUntil && screenInteractive()) {
+                pendingIdleRecheck = false
+                FileLogger.log("idle: wake re-gate pkg=$t")
+                raiseGate(t, now)
+                return
+            }
         }
 
         // Hard cap: the blackout must never outlive gate logic under any
@@ -253,6 +283,140 @@ class LockPollService : Service() {
         }
     }
 
+    // ---- idle relock: screensaver start / screen off ------------------------
+
+    /**
+     * ACTION_SCREEN_OFF / ACTION_SCREEN_ON are never delivered to manifest-declared
+     * receivers, so the running service registers its own. Registered once in
+     * onCreate, removed in onDestroy. Every call is wrapped in `catch (Throwable)`:
+     * a framework NoSuchMethodError is an `Error`, and minSdk is 21 while test
+     * devices run API 34 (see AGENTS.md).
+     */
+    private fun registerIdleReceiver() {
+        if (idleReceiverRegistered) return
+        try {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_DREAMING_STARTED)
+                addAction(Intent.ACTION_DREAMING_STOPPED)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                // API 33+ requires an explicit export flag for runtime receivers
+                registerReceiver(idleReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(idleReceiver, filter)
+            }
+            idleReceiverRegistered = true
+            FileLogger.log("idle: receiver registered")
+        } catch (t: Throwable) {
+            // fail-safe: without the receiver the previous behaviour stays (grace
+            // survives) — the log line makes that diagnosable
+            FileLogger.log("idle: receiver registration FAILED ${t.javaClass.simpleName}")
+        }
+    }
+
+    private val idleReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent == null) return
+            try {
+                when (intent.action) {
+                    Intent.ACTION_SCREEN_OFF -> {
+                        idle = IdleRelock.onScreenOff(SystemClock.elapsedRealtime())
+                        persistIdle()
+                        FileLogger.log("idle: screen off — episode started")
+                    }
+                    Intent.ACTION_SCREEN_ON -> resolveIdle("screen on")
+                    Intent.ACTION_DREAMING_STARTED -> {
+                        FileLogger.log("idle: dream started")
+                        clearGraceForIdle("dream start")
+                    }
+                    Intent.ACTION_DREAMING_STOPPED -> FileLogger.log("idle: dream stopped")
+                }
+            } catch (t: Throwable) {
+                FileLogger.log("idle: receiver error ${t.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /**
+     * Poll-loop side of the idle rule: resolves a pending off episode so grace is
+     * cleared even when ACTION_SCREEN_ON never arrives, or the box was suspended
+     * through the whole episode. No-op (and no binder traffic) with no episode.
+     */
+    private fun evaluateIdle() {
+        if (idle.screenOffAt == IdleRelock.NO_EPISODE) return
+        val elapsed = SystemClock.elapsedRealtime()
+        if (screenInteractive()) {
+            resolveIdle("poll resolve")
+            return
+        }
+        val d = IdleRelock.onTickOff(idle, elapsed)
+        if (d.state != idle) {
+            idle = d.state
+            persistIdle()
+        }
+        if (d.verdict == IdleRelock.Verdict.CLEAR) {
+            clearGraceForIdle("screen off ${d.idleMs / 1000}s")
+        }
+    }
+
+    /** Ends a pending episode at wake time (screen on, poll resolve, restart). */
+    private fun resolveIdle(reason: String) {
+        val d = IdleRelock.resolveOnWake(idle, SystemClock.elapsedRealtime())
+        idle = d.state
+        persistIdle()
+        when (d.verdict) {
+            IdleRelock.Verdict.CLEAR -> clearGraceForIdle("$reason after ${d.idleMs / 1000}s")
+            IdleRelock.Verdict.KEEP -> FileLogger.log(
+                "idle: $reason after ${d.idleMs / 1000}s — grace kept " +
+                    "(<${IdleRelock.IDLE_CLEAR_MS / 1000}s)"
+            )
+            IdleRelock.Verdict.NONE -> Unit
+        }
+    }
+
+    /** The one place where an idle verdict writes state: prefs AND the field. */
+    private fun clearGraceForIdle(reason: String) {
+        val p = Prefs(this)
+        val hadGrace = IdleRelock.endsGrace(p.unlockUntil())
+        p.closeGrace()
+        // A stale in-memory value would hide the clear for the rest of the process:
+        // tick() re-reads prefs only on the gate path.
+        unlockUntil = 0L
+        pendingIdleRecheck = true
+        idle = IdleRelock.State()
+        persistIdle()
+        FileLogger.log("idle: $reason — grace ${if (hadGrace) "CLEARED" else "already closed"}")
+    }
+
+    /** Resolves an off episode persisted by a previous process (task 1.6). */
+    private fun resolvePersistedIdle() {
+        idle = Prefs(this).idleState()
+        if (idle.screenOffAt == IdleRelock.NO_EPISODE) {
+            if (idle.cleared) {
+                idle = IdleRelock.State()
+                persistIdle()
+            }
+            return
+        }
+        if (!screenInteractive()) {
+            FileLogger.log("idle: off episode pending from before restart — tick will resolve it")
+            return
+        }
+        resolveIdle("restart resolve, screen on")
+    }
+
+    private fun persistIdle() = Prefs(this).setIdleState(idle)
+
+    private fun screenInteractive(): Boolean = try {
+        (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
+    } catch (t: Throwable) {
+        // Unknown: assume awake. A stale episode then resolves instead of lingering
+        // forever, and the helper still clears only on a measured >= threshold run.
+        true
+    }
+
     fun reloadPrefs() {
         val p = Prefs(this)
         val set = p.blockedList().toMutableSet()
@@ -262,6 +426,7 @@ class LockPollService : Service() {
         unlockUntil = 0L
         gateUp = false            // re-arm instantly on any config change
         blackoutHold = false      // settings opened by the parent: release all holds
+        pendingIdleRecheck = false // a settings change supersedes a pending wake re-gate
         GateOverlay.hide()        // parent touched settings: never trap a black screen
         seeded = false            // re-seed top app
     }
@@ -276,6 +441,7 @@ class LockPollService : Service() {
         }
         p.setUnlockUntil(until)
         unlockUntil = until
+        pendingIdleRecheck = false // a fresh unlock supersedes any pending wake re-gate
         val t = targetPkg
         gateUp = false
         blackoutHold = false
@@ -321,6 +487,14 @@ class LockPollService : Service() {
     }
 
     override fun onDestroy() {
+        if (idleReceiverRegistered) {
+            try {
+                unregisterReceiver(idleReceiver)
+            } catch (t: Throwable) {
+                // already gone (process teardown) — nothing to do
+            }
+            idleReceiverRegistered = false
+        }
         instance = null
         super.onDestroy()
     }

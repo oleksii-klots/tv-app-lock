@@ -59,6 +59,7 @@ and the gate appearing.
 | 🛡️ No PIN brute force | 5 wrong PINs → 30 s cooldown with a visible countdown (v1.29+) |
 | 📱 App picker | pick any app visible on the TV home screen (LAUNCHER + LEANBACK_LAUNCHER) |
 | ⏱️ Grace period | 0 / 5 / 15 / 30 / 60 min / until reboot, cycled from the UI |
+| 🌙 Relock on sleep | the screensaver starting, or 60 s of screen-off, ends the grace period (v1.30+) |
 | 🔓 State visible | the main screen always shows whether the lock is armed or open |
 | ♻️ Survives reboot | boot receiver + keep-alive; no root needed |
 | 🌍 UI | English & Ukrainian |

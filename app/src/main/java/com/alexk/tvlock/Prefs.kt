@@ -25,6 +25,21 @@ class Prefs(context: Context) {
     fun closeGrace() = sp.edit().putLong("unlock_until", 0L).apply()
 
     /**
+     * Screen-off episode bookkeeping for the idle relock rule
+     * (`screen_off_at` is elapsed-realtime, 0 = no episode). Persisted so a
+     * process restart in the middle of an idle episode can still resolve it.
+     */
+    fun idleState(): IdleRelock.State = IdleRelock.State(
+        screenOffAt = sp.getLong("screen_off_at", IdleRelock.NO_EPISODE),
+        cleared = sp.getBoolean("idle_cleared", false)
+    )
+
+    fun setIdleState(s: IdleRelock.State) = sp.edit()
+        .putLong("screen_off_at", s.screenOffAt)
+        .putBoolean("idle_cleared", s.cleared)
+        .apply()
+
+    /**
      * Consecutive wrong PIN verifications, shared by every verification surface
      * (app-launch gate and the settings-entry check). Persisted on purpose: it
      * must survive the gate being dismissed and re-raised, and a reboot. Reset
