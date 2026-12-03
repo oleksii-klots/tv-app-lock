@@ -14,15 +14,20 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var graceBtn: Button
     private lateinit var keypad: KeypadHelper
+    private lateinit var prefs: Prefs
     private var pinBuffer = ""
     private var pinMode = false
     private var verifyMode = false   // PIN gate over the settings screen
     private var unlocked = false
     private var expectSubScreen = false // round-trip to our own picker keeps the session
 
+    /** Wrong-PIN cooldown countdown; the deadline itself lives in Prefs, never only here */
+    private val cooldown = PinCooldownTicker()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        prefs = Prefs(this)
         statusText = findViewById(R.id.status_text)
         graceBtn = findViewById(R.id.btn_grace)
 
@@ -155,6 +160,8 @@ class MainActivity : Activity() {
     }
 
     private fun kPinDigit(d: String) {
+        // only the settings-entry check is throttled; saving a new PIN never is
+        if (verifyMode && coolingDown()) return
         if (pinBuffer.length < 4) {
             pinBuffer += d
             statusText.text = getString(R.string.pin_typing_fmt, "•".repeat(pinBuffer.length))
@@ -163,6 +170,7 @@ class MainActivity : Activity() {
     }
 
     private fun kPinBack() {
+        if (verifyMode && coolingDown()) return
         if (pinBuffer.isNotEmpty()) {
             pinBuffer = pinBuffer.dropLast(1)
             statusText.text = getString(R.string.pin_typing_fmt, "•".repeat(pinBuffer.length))
@@ -170,8 +178,60 @@ class MainActivity : Activity() {
     }
 
     private fun kPinClear() {
+        if (verifyMode && coolingDown()) return
         pinBuffer = ""
         statusText.text = getString(R.string.enter_new_pin)
+    }
+
+    private fun coolingDown(): Boolean =
+        PinThrottle.isCoolingDown(prefs.pinThrottleState(), System.currentTimeMillis())
+
+    /** Live countdown on the status line — the refusal is visible, never silent. */
+    private fun startCooldown(deadline: Long) {
+        pinBuffer = ""
+        cooldown.start(
+            until = deadline,
+            render = { seconds -> statusText.text = getString(R.string.pin_cooldown_fmt, seconds) },
+            onExpired = {
+                onCooldownExpired()
+                statusText.text = if (verifyMode) getString(R.string.enter_pin_unlock) else ""
+            })
+    }
+
+    /**
+     * Ends the cooldown while keeping the attempt counter: expiry never resets it,
+     * only a successful verification does. Logged exactly once per cooldown.
+     */
+    private fun onCooldownExpired() {
+        prefs.setPinCooldownUntil(0L)
+        FileLogger.log("settings gate: cooldown expired")
+    }
+
+    /** A cooldown that is still running must come back with its remaining time. */
+    private fun resumeCooldown() {
+        val state = prefs.pinThrottleState()
+        val now = System.currentTimeMillis()
+        when {
+            PinThrottle.isCoolingDown(state, now) -> startCooldown(state.cooldownUntil)
+            // expired while we were away: record it once, keep the counter
+            state.cooldownUntil != 0L -> onCooldownExpired()
+        }
+    }
+
+    private fun registerWrongVerify() {
+        val result = PinThrottle.onWrongAttempt(
+            prefs.pinThrottleState(), System.currentTimeMillis())
+        prefs.setPinThrottleState(result.state)
+        pinBuffer = ""
+        FileLogger.log("settings gate: wrong attempt #${result.state.failedAttempts}")
+        if (result.cooldownStarted) {
+            FileLogger.log("settings gate: cooldown start " +
+                "${PinThrottle.COOLDOWN_MS / 1000}s (attempt ${result.state.failedAttempts})")
+            startCooldown(result.state.cooldownUntil)
+        } else {
+            statusText.text = getString(R.string.enter_pin_unlock)
+            Toast.makeText(this, R.string.pin_wrong, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun keyToDigit(k: Int): String? = when (k) {
@@ -189,18 +249,20 @@ class MainActivity : Activity() {
     }
 
     private fun confirmPin() {
+        if (verifyMode && coolingDown()) return
         if (pinBuffer.length == 4) {
             if (verifyMode) {
-                if (pinBuffer == Prefs(this).pin()) {
+                if (pinBuffer == prefs.pin()) {
+                    // the only place the counter resets
+                    prefs.setPinThrottleState(PinThrottle.onSuccess())
+                    cooldown.stop()
                     verifyMode = false; pinMode = false; pinBuffer = ""
                     unlocked = true
                     setSettingsEnabled(true)
                     keypad.hide()
                     updateStatus()
                 } else {
-                    pinBuffer = ""
-                    statusText.text = getString(R.string.enter_pin_unlock)
-                    Toast.makeText(this, R.string.pin_wrong, Toast.LENGTH_LONG).show()
+                    registerWrongVerify()
                 }
             } else {
                 Prefs(this).setPin(pinBuffer)
@@ -220,6 +282,13 @@ class MainActivity : Activity() {
         verifyMode = true
         pinMode = true
         statusText.text = getString(R.string.enter_pin_unlock)
+        // a cooldown persisted before this screen was re-entered resumes its countdown
+        resumeCooldown()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        cooldown.stop()
     }
 
     private fun setSettingsEnabled(enabled: Boolean) {

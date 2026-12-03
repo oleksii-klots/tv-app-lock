@@ -27,6 +27,8 @@ can be protected, permission or overlay behaviour — include an OpenSpec change
 
 - Put it in `openspec/changes/<kebab-case-name>/` with `proposal.md`, `specs/<capability>/spec.md` and
   `tasks.md` (see `AGENTS.md` for the format rules).
+- Ship the spec **in the same branch and pull request as the code change** — no spec-only PRs and no
+  standalone spec commits pushed to `main` (every push to `main` runs CI).
 - Validate before pushing:
 
       openspec validate <change-name> --strict

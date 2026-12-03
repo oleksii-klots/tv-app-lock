@@ -54,9 +54,12 @@ permissions, overlay behaviour), include an OpenSpec change:
 
 1. Add `openspec/changes/<kebab-case-name>/` with `proposal.md`, `design.md` if non-trivial,
    `specs/<capability>/spec.md`, and `tasks.md`.
-2. Requirements use SHALL/MUST, and each needs at least one `#### Scenario:` block.
-3. Validate locally: `openspec validate <change-name> --strict`.
-4. A maintainer archives the change after release.
+2. Carry those files **in the same feature branch and pull request as the code change**. Never push them
+   to `main` as standalone commits and never open a spec-only PR: every push to `main` runs CI, and the
+   maintainer's free GitHub plan has limited runner minutes.
+3. Requirements use SHALL/MUST, and each needs at least one `#### Scenario:` block.
+4. Validate locally: `openspec validate <change-name> --strict`.
+5. A maintainer archives the change after release.
 
 See `CONTRIBUTING.md` for the pull-request process.
 

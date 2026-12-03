@@ -24,6 +24,29 @@ class Prefs(context: Context) {
     fun setUnlockUntil(v: Long) = sp.edit().putLong("unlock_until", v).apply()
     fun closeGrace() = sp.edit().putLong("unlock_until", 0L).apply()
 
+    /**
+     * Consecutive wrong PIN verifications, shared by every verification surface
+     * (app-launch gate and the settings-entry check). Persisted on purpose: it
+     * must survive the gate being dismissed and re-raised, and a reboot. Reset
+     * only after a successful verification.
+     */
+    fun pinFailedAttempts(): Int = sp.getInt("pin_failed_attempts", 0)
+    fun setPinFailedAttempts(v: Int) = sp.edit().putInt("pin_failed_attempts", v).apply()
+
+    /** Epoch millis when the wrong-PIN cooldown ends; 0 = no cooldown. */
+    fun pinCooldownUntil(): Long = sp.getLong("pin_cooldown_until", 0L)
+    fun setPinCooldownUntil(v: Long) = sp.edit().putLong("pin_cooldown_until", v).apply()
+
+    fun pinThrottleState(): PinThrottle.State =
+        PinThrottle.State(pinFailedAttempts(), pinCooldownUntil())
+
+    fun setPinThrottleState(s: PinThrottle.State) {
+        sp.edit()
+            .putInt("pin_failed_attempts", s.failedAttempts)
+            .putLong("pin_cooldown_until", s.cooldownUntil)
+            .apply()
+    }
+
     companion object {
         val GRACE_CYCLE = listOf(0, 5, 15, 30, 60, -1)
     }

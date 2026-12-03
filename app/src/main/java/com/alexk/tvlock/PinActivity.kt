@@ -11,16 +11,34 @@ class PinActivity : Activity() {
 
     private lateinit var display: TextView
     private lateinit var keypad: KeypadHelper
+    private lateinit var prefs: Prefs
     private var entered = ""
+
+    /** Wrong-PIN cooldown countdown; the deadline itself lives in Prefs, never only here */
+    private val cooldown = PinCooldownTicker()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_pin)
         display = findViewById(R.id.pin_display)
+        prefs = Prefs(this)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         keypad = KeypadHelper(this, findViewById(R.id.pin_root),
             onDigit = { feed(it) }, onBackspace = { back() }, onClear = { clear() })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // a cooldown started before this screen was dismissed/re-raised, or before a
+        // process restart, resumes with its remaining time — the gate is never silent
+        val state = prefs.pinThrottleState()
+        val now = System.currentTimeMillis()
+        when {
+            PinThrottle.isCoolingDown(state, now) -> startCooldown(state.cooldownUntil)
+            // expired while we were away: record it once, keep the counter
+            state.cooldownUntil != 0L -> onCooldownExpired()
+        }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
@@ -48,7 +66,13 @@ class PinActivity : Activity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    private fun coolingDown(): Boolean =
+        PinThrottle.isCoolingDown(prefs.pinThrottleState(), System.currentTimeMillis())
+
     private fun feed(d: String) {
+        // during a cooldown every digit is ignored: evaluating entries would keep the
+        // guess rate unbounded and the throttle would protect nothing
+        if (coolingDown()) return
         if (entered.length < 4) {
             entered += d
             display.text = "•".repeat(entered.length)
@@ -57,6 +81,7 @@ class PinActivity : Activity() {
     }
 
     private fun back() {
+        if (coolingDown()) return
         if (entered.isNotEmpty()) {
             entered = entered.dropLast(1)
             display.text = "•".repeat(entered.length)
@@ -64,28 +89,69 @@ class PinActivity : Activity() {
     }
 
     private fun clear() {
+        if (coolingDown()) return
         entered = ""
         display.text = ""
     }
 
     private fun checkPin() {
-        val expected = Prefs(this).pin()
+        val expected = prefs.pin()
         if (expected.isEmpty() || entered == expected) {
+            // the only place the counter resets
+            prefs.setPinThrottleState(PinThrottle.onSuccess())
             accepted = true
             LockPollService.instance?.onUnlocked()
             Toast.makeText(this, R.string.unlocked, Toast.LENGTH_SHORT).show()
             finish()
         } else {
-            entered = ""
-            display.text = getString(R.string.wrong_pin)
-            display.postDelayed({ display.text = "" }, 1500)
+            registerWrongAttempt()
         }
+    }
+
+    private fun registerWrongAttempt() {
+        val result = PinThrottle.onWrongAttempt(
+            prefs.pinThrottleState(), System.currentTimeMillis())
+        prefs.setPinThrottleState(result.state)
+        entered = ""
+        FileLogger.log("pin gate: wrong attempt #${result.state.failedAttempts}")
+        if (result.cooldownStarted) {
+            FileLogger.log("pin gate: cooldown start " +
+                "${PinThrottle.COOLDOWN_MS / 1000}s (attempt ${result.state.failedAttempts})")
+            startCooldown(result.state.cooldownUntil)
+        } else {
+            display.text = getString(R.string.wrong_pin)
+            display.postDelayed({
+                if (!coolingDown()) display.text = ""
+            }, 1500)
+        }
+    }
+
+    /** Live countdown on the existing entry line — the refusal is visible, never silent. */
+    private fun startCooldown(deadline: Long) {
+        entered = ""
+        cooldown.start(
+            until = deadline,
+            render = { seconds -> display.text = getString(R.string.pin_cooldown_fmt, seconds) },
+            onExpired = {
+                onCooldownExpired()
+                display.text = ""
+            })
+    }
+
+    /**
+     * Ends the cooldown while keeping the attempt counter: expiry never resets it,
+     * only a successful verification does. Logged exactly once per cooldown.
+     */
+    private fun onCooldownExpired() {
+        prefs.setPinCooldownUntil(0L)
+        FileLogger.log("pin gate: cooldown expired")
     }
 
     private var accepted = false
 
     override fun onPause() {
         super.onPause()
+        cooldown.stop()
         if (!accepted) LockPollService.instance?.onGateDismissed()
     }
 
