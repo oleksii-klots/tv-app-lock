@@ -1,7 +1,7 @@
 # Tasks: Wrong-PIN backoff on the PIN gate
 
-Implementation happens on a feature branch with a pull request. Task 6.1 is release work and belongs to a
-separate card — it is listed here only to name the version authority.
+Implementation happens on a feature branch with a pull request. Section 6 is release work and belongs to a
+separate card — it is listed here only to name the version authority and the on-device matrix.
 
 ## 1. Persist the attempt state
 
@@ -36,10 +36,6 @@ separate card — it is listed here only to name the version authority.
 
 - [ ] 4.1 `./gradlew lint test` passes; report the exact counts.
 - [ ] 4.2 `./gradlew assembleDebug` builds clean.
-- [ ] 4.3 Behaviour matrix recorded as evidence for the gate (agent verification first, maintainer's
-      on-device confirmation after): 5 wrong → countdown; digits frozen during countdown; correct PIN after
-      expiry unlocks; dismiss + re-raise shows the remaining cooldown; wrong attempts split across the two
-      surfaces share the counter.
 
 ## 5. Version and docs (same pull request)
 
@@ -52,3 +48,7 @@ separate card — it is listed here only to name the version authority.
 - [ ] 6.1 After the pull request is merged: tag `v1.29` on `main`, push the tag, confirm the GitHub
       Actions release published `tvapplock-release.apk` + `SHA256SUMS`. Post-approval work; the version
       source of truth is `app/build.gradle.kts`.
+- [ ] 6.2 On the verification device, run the behaviour matrix (agent verification first, then the
+      maintainer's on-device confirmation): 5 wrong → countdown; digits frozen during countdown; correct
+      PIN after expiry unlocks; dismiss + re-raise shows the remaining cooldown; wrong attempts split
+      across the two surfaces share the counter.
