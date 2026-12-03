@@ -384,7 +384,9 @@ class LockPollService : Service() {
         // A stale in-memory value would hide the clear for the rest of the process:
         // tick() re-reads prefs only on the gate path.
         unlockUntil = 0L
-        pendingIdleRecheck = true
+        // Only an actual grace can need a wake re-gate: with no grace open the
+        // clear is a no-op and nothing changes (spec: dream start, no active grace).
+        if (hadGrace) pendingIdleRecheck = true
         idle = IdleRelock.State()
         persistIdle()
         FileLogger.log("idle: $reason — grace ${if (hadGrace) "CLEARED" else "already closed"}")
