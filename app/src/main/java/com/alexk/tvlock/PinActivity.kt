@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import java.util.TimeZone
 
 class PinActivity : Activity() {
 
@@ -99,6 +100,12 @@ class PinActivity : Activity() {
         if (expected.isEmpty() || entered == expected) {
             // the only place the counter resets
             prefs.setPinThrottleState(PinThrottle.onSuccess())
+            if (expected.isNotEmpty()) {
+                // launch-gate unlock only — settings success and the no-PIN
+                // auto-accept path must not move the last-unlock time
+                prefs.setLockActivityState(LockActivityStats.onLaunchUnlock(
+                    prefs.lockActivityState(), System.currentTimeMillis(), TimeZone.getDefault()))
+            }
             accepted = true
             LockPollService.instance?.onUnlocked()
             Toast.makeText(this, R.string.unlocked, Toast.LENGTH_SHORT).show()
@@ -112,6 +119,9 @@ class PinActivity : Activity() {
         val result = PinThrottle.onWrongAttempt(
             prefs.pinThrottleState(), System.currentTimeMillis())
         prefs.setPinThrottleState(result.state)
+        // one daily tally shared with the settings gate (see LockActivityStats)
+        prefs.setLockActivityState(LockActivityStats.onWrongAttempt(
+            prefs.lockActivityState(), System.currentTimeMillis(), TimeZone.getDefault()))
         entered = ""
         FileLogger.log("pin gate: wrong attempt #${result.state.failedAttempts}")
         if (result.cooldownStarted) {

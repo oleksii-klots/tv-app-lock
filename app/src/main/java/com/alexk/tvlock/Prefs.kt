@@ -62,6 +62,35 @@ class Prefs(context: Context) {
             .apply()
     }
 
+    /**
+     * Daily lock-activity tallies for the status screen. Separate from the
+     * consecutive throttle counter above on purpose: the throttle resets on a
+     * correct PIN, while the daily tally must survive success until midnight.
+     */
+    fun activityFailedDay(): String = sp.getString("activity_failed_day", "") ?: ""
+    fun setActivityFailedDay(v: String) = sp.edit().putString("activity_failed_day", v).apply()
+
+    fun activityFailedToday(): Int = sp.getInt("activity_failed_today", 0)
+    fun setActivityFailedToday(v: Int) = sp.edit().putInt("activity_failed_today", v).apply()
+
+    /** Epoch millis of the most recent launch-gate unlock; 0 = never. */
+    fun activityLastUnlock(): Long = sp.getLong("activity_last_unlock", 0L)
+    fun setActivityLastUnlock(v: Long) = sp.edit().putLong("activity_last_unlock", v).apply()
+
+    fun lockActivityState(): LockActivityStats.State = LockActivityStats.State(
+        failedDay = activityFailedDay(),
+        failedToday = activityFailedToday(),
+        lastUnlock = activityLastUnlock()
+    )
+
+    fun setLockActivityState(s: LockActivityStats.State) {
+        sp.edit()
+            .putString("activity_failed_day", s.failedDay)
+            .putInt("activity_failed_today", s.failedToday)
+            .putLong("activity_last_unlock", s.lastUnlock)
+            .apply()
+    }
+
     companion object {
         val GRACE_CYCLE = listOf(0, 5, 15, 30, 60, -1)
     }

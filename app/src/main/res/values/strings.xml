@@ -30,4 +30,7 @@
 <!-- default locale only: translations are maintainer-handled (AGENTS.md), so the
      missing uk string is suppressed rather than machine-invented -->
 <string name="pin_cooldown_fmt" tools:ignore="MissingTranslation">Too many wrong PINs — try again in %1$d s</string>
+<!-- default locale only: translations are maintainer-handled (AGENTS.md) -->
+<string name="activity_fmt" tools:ignore="MissingTranslation,PluralsCandidate">Last unlock: %1$s · %2$d failed tries today</string>
+<string name="activity_never" tools:ignore="MissingTranslation">never</string>
 </resources>

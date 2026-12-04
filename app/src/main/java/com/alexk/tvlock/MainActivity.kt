@@ -8,10 +8,13 @@ import android.view.KeyEvent
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
+import java.util.Date
+import java.util.TimeZone
 
 class MainActivity : Activity() {
 
     private lateinit var statusText: TextView
+    private lateinit var activityText: TextView
     private lateinit var graceBtn: Button
     private lateinit var keypad: KeypadHelper
     private lateinit var prefs: Prefs
@@ -29,6 +32,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
         statusText = findViewById(R.id.status_text)
+        activityText = findViewById(R.id.activity_text)
         graceBtn = findViewById(R.id.btn_grace)
 
         findViewById<Button>(R.id.btn_setup_pin).setOnClickListener { showPinEntry() }
@@ -132,6 +136,18 @@ class MainActivity : Activity() {
             if (!hasUsageAccess()) "немає дозволу на доступ ⚠️"
             else if (running) "активний ✅" else "зупинений ⚠️",
             lockLine)
+
+        // Activity line: persisted counters, normalized on every render so a
+        // midnight rollover self-corrects even while this screen stays open.
+        val activity = LockActivityStats.normalize(
+            p.lockActivityState(), now, TimeZone.getDefault())
+        val lastUnlock = if (activity.lastUnlock == 0L)
+            getString(R.string.activity_never)
+        else
+            android.text.format.DateFormat.getTimeFormat(this)
+                .format(Date(activity.lastUnlock))
+        activityText.text = getString(
+            R.string.activity_fmt, lastUnlock, activity.failedToday)
     }
 
     private fun showPinEntry() {
@@ -222,6 +238,9 @@ class MainActivity : Activity() {
         val result = PinThrottle.onWrongAttempt(
             prefs.pinThrottleState(), System.currentTimeMillis())
         prefs.setPinThrottleState(result.state)
+        // one daily tally shared with the launch gate (see LockActivityStats)
+        prefs.setLockActivityState(LockActivityStats.onWrongAttempt(
+            prefs.lockActivityState(), System.currentTimeMillis(), TimeZone.getDefault()))
         pinBuffer = ""
         FileLogger.log("settings gate: wrong attempt #${result.state.failedAttempts}")
         if (result.cooldownStarted) {
