@@ -60,6 +60,7 @@ and the gate appearing.
 | 📱 App picker | pick any app visible on the TV home screen (LAUNCHER + LEANBACK_LAUNCHER) |
 | ⏱️ Grace period | 0 / 5 / 15 / 30 / 60 min / until reboot, cycled from the UI |
 | 🌙 Relock on sleep | the screensaver starting, or 60 s of screen-off, ends the grace period (v1.30+) |
+| 👀 Failed-attempt visibility | the status line shows the last unlock time and the day's failed PIN tries (v1.31+) |
 | 🔓 State visible | the main screen always shows whether the lock is armed or open |
 | ♻️ Survives reboot | boot receiver + keep-alive; no root needed |
 | 🌍 UI | English & Ukrainian |

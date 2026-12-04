@@ -36,6 +36,15 @@
             android:textColor="#B0C4DE"
             android:gravity="center" />
 
+        <TextView
+            android:id="@+id/activity_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textSize="15sp"
+            android:textColor="#8FA8C0"
+            android:gravity="center" />
+
         <Button
             android:id="@+id/btn_setup_pin"
             android:layout_width="320dp"

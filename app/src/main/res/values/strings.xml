@@ -27,7 +27,9 @@
     <string name="lock_open_now">Lock: open session 🔓</string>
 <string name="enter_pin_unlock">Enter current PIN to unlock settings</string>
 <string name="pin_wrong">Wrong PIN — try again</string>
-<!-- default locale only: translations are maintainer-handled (AGENTS.md), so the
-     missing uk string is suppressed rather than machine-invented -->
+<!-- Maintainer-supplied Ukrainian wording lives in values-uk/strings.xml (AGENTS.md: translations are
+     maintainer-handled, never machine-invented). The %d phrases keep PluralsCandidate suppression. -->
 <string name="pin_cooldown_fmt" tools:ignore="MissingTranslation">Too many wrong PINs — try again in %1$d s</string>
+<string name="activity_fmt" tools:ignore="MissingTranslation,PluralsCandidate">Last unlock: %1$s · %2$d failed tries today</string>
+<string name="activity_never" tools:ignore="MissingTranslation">never</string>
 </resources>
