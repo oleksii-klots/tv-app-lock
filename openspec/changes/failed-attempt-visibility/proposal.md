@@ -40,4 +40,5 @@ state must be readable from across the room; this extends that readability to re
   focus scope, the file log. Recording activity MUST NOT alter any of these — it is purely additive.
 - No new permissions, no new screens, no new framework APIs (SharedPreferences, `java.util` time APIs and
   the platform locale time formatter are all available since API 1; `minSdk 21` holds). New in-app strings
-  go to the default locale only — translations stay maintainer-handled (AGENTS.md).
+  ship in both the default (English) and Ukrainian locales, the Ukrainian supplied by the maintainer
+  (AGENTS.md).

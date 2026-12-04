@@ -53,12 +53,13 @@ belongs to separate cards — listed here only to name the version authority and
       _Evidence: `updateStatus()` populates `activity_text`; `status_fmt` rendering unchanged._ Done: reads and
       normalizes `prefs.lockActivityState()`, renders `DateFormat.getTimeFormat(this)` or `activity_never`;
       `statusText` untouched.
-- [x] 3.3 Add the format string(s) to `res/values/strings.xml` ONLY (default locale), with
-      `tools:ignore="MissingTranslation"` and a comment pointing at AGENTS.md — the `pin_cooldown_fmt`
-      precedent. Do NOT add or invent `values-uk` in-app strings.
-      _Evidence: new string in default locale only._ Done: `activity_fmt` and `activity_never` in
-      `values/strings.xml` with `tools:ignore="MissingTranslation"` (`PluralsCandidate` also suppressed on the
-      `%d` phrase); no `values-uk` additions.
+- [x] 3.3 Add the format string(s) to `res/values/strings.xml` (default, English) with `tools:ignore` for
+      the `%d` phrase, AND the maintainer-supplied Ukrainian translations to `res/values-uk/strings.xml`
+      (`activity_fmt`, `activity_never`, `pin_cooldown_fmt`) so the status screen never mixes English into
+      an otherwise Ukrainian UI. AGENTS.md: no machine-invented translations.
+      _Evidence: `activity_fmt` / `activity_never` in `values/strings.xml`; Ukrainian counterparts for
+      `activity_fmt`, `activity_never`, `pin_cooldown_fmt` in `values-uk/strings.xml`._ Done: added after
+      the v1.31 device test exposed the English fallback.
 
 ## 4. Tests and build verification
 

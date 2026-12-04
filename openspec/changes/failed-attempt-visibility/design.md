@@ -34,10 +34,12 @@
    (`android.text.format.DateFormat.getTimeFormat`), so it shows 18:42 in 24-hour locales and a 12-hour
    equivalent elsewhere; this is a thin, Android-dependent render step, while the arithmetic stays in the
    pure helper and is unit-tested.
-8. **Strings: default locale only** (`res/values/strings.xml`), with `tools:ignore="MissingTranslation"`
-   and a comment pointing at AGENTS.md — the `pin_cooldown_fmt` precedent. Consequence, stated plainly:
-   on a Ukrainian-locale device this one line falls back to English until the maintainer adds the
-   `values-uk` string. README rows are mirrored (EN + UA) as docs, which is a separate convention.
+8. **Strings ship in both app locales.** Reference wording lives in `res/values/strings.xml` (default,
+   English) with `tools:ignore` for the `%d` phrase; Ukrainian wording lives in `res/values-uk/strings.xml`,
+   supplied by the maintainer (AGENTS.md: translations are maintainer-handled, never machine-invented).
+   `activity_fmt`, `activity_never` and `pin_cooldown_fmt` MUST exist in both locales so the status screen
+   never mixes English into an otherwise Ukrainian UI — added after the v1.31 device test exposed the
+   English fallback. README rows are mirrored (EN + UA) as docs, which is a separate convention.
 9. **minSdk 21 audit**: SharedPreferences, `java.util.Calendar` / `SimpleDateFormat`,
    `System.currentTimeMillis()` and `android.text.format.DateFormat` are all API 1. No new framework APIs
    → the API-28 `NoSuchMethodError` class of bug cannot apply.

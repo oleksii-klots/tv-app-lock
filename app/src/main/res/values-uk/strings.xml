@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="locked_title">🔒 Захищений додаток</string>
     <string name="overlay_locked">⏳ Завантажую екран блокування…</string>
     <string name="pin_hint">Введіть PIN з пульта (4 цифри)</string>
@@ -24,4 +24,8 @@
     <string name="lock_open_now">Замок: відкритий сеанс 🔓</string>
 <string name="enter_pin_unlock">Введіть поточний PIN, щоб розблокувати налаштування</string>
 <string name="pin_wrong">Невірний PIN — спробуйте ще раз</string>
+<!-- supplied by the maintainer (AGENTS.md) — no machine-invented translations -->
+<string name="pin_cooldown_fmt" tools:ignore="PluralsCandidate">Забагато невдалих спроб — спробуйте ще раз через %1$d с</string>
+<string name="activity_fmt" tools:ignore="PluralsCandidate">Останнє розблокування: %1$s · %2$d невдалих спроб сьогодні</string>
+<string name="activity_never">ніколи</string>
 </resources>
